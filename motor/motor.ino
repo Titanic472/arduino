@@ -1,150 +1,137 @@
+#include <SoftwareSerial.h>
 #include <Servo.h>
-#include "Adafruit_LEDBackpack.h"
 
-// servo config
+// --- KONFIGURACJA BLUETOOTH ---
+// Ustawienie pinow: RX na D2 (podlacz do TX modulu), TX na D3 (podlacz do RX modulu)
+SoftwareSerial btSerial(2, 3); 
 
-// servo control pin
+// --- KONFIGURACJA SERWO (KIEROWNICA) ---
 const int SERVO_CONTROL = 9;
-// analog potentiometer input for servo rotation
-const int SERVO_CONTROL_INPUT = A0;
-// in case of offset when onnectng to real parts
-const int SERVO_OFFSET = 0;
-// percent of full range which will be used
-const double SERVO_RANGE = 0.5;
-
 Servo servo;
 
-// motor control
-//rotation speed control
-const int SPEED_CONTROL = 6;
-const int SPEED_CONTROL_INPUT = A1;
-// rotation direction control
-const int ROTATE_CLOCKWISE = 8;
-const int ROTATE_COUNTERCLOCKWISE = 7;
+const int ROTATION_TIME = 150;
+const int SERVO_OFFSET = 0;
+int currentAngle = 90;            // Obecny kąt (90 = startowo prosto)
+const int angleStep = 10;         // O ile stopni obraca się po jednym wciśnięciu 'L'/'R'
+const int MAX_TURN_ANGLE = 45;    // Maksymalny wychył od centrum (90 +/- 45 -> zakres 45 do 135 stopni)
 
-const int ROTATION_CHANGE_CONTROL = 2;
+// --- KONFIGURACJA SILNIKA (NAPĘD) ---
+const int SPEED_CONTROL = 6;                // PWM - predkosc silnika (ENA)
+const int ROTATE_COUNTERCLOCKWISE = 7;      // Kierunek A (IN1)
+const int ROTATE_CLOCKWISE = 8;             // Kierunek B (IN2)
 
-// display config 
+// Zmienne predkosci i stanu silnika
+int speed = 255;  // Prędkość do jazdy (0 - 255). Narazie na max dla testow.
 
-Adafruit_7segment dis = Adafruit_7segment();
-const int INFO_CHANGE_CONTROL = 3;
-
-// dynamic variables
-int servo_state;
-int speed;
-bool showingSpeed = true;
-bool clockwise = false;
-bool button_pressed = false;
-bool mode_change_button_pressed= false;
-
-// filter percent, smaller values - longer responce time
-const double FILTER_PERCENT = 0.3;
-
-void setup()
-{
-  // servo
+void setup() {
+  Serial.begin(9600);
+  btSerial.begin(9600);
+  
+  // Konfiguracja osi kierownicy (Serwo)
   servo.attach(SERVO_CONTROL);
+  servo.write(currentAngle); 
   
-  pinMode(SERVO_CONTROL_INPUT, INPUT);
-  
-  // motor
-  pinMode(ROTATION_CHANGE_CONTROL, INPUT);
-  
+  // Konfiguracja pinow od silnika glownego
   pinMode(SPEED_CONTROL, OUTPUT); 
-  digitalWrite(SPEED_CONTROL, HIGH); 
-  
   pinMode(ROTATE_COUNTERCLOCKWISE, OUTPUT); 
   pinMode(ROTATE_CLOCKWISE, OUTPUT);
   
+  // Na start silniki stoja w miejscu
+  stopMotors(); 
+  
+  Serial.println("System gotowy. Oczekuje komend Bluetooth...");
+}
+
+void loop() {
+  // Oczekujemy na komendy z aplikacji Android
+  if (btSerial.available()) {
+    char data = btSerial.read();
+    Serial.print("Odebrano: ");
+    Serial.println(data);
+    
+    switch (data) {
+      
+      // Jazda do przodu
+      case 'F':
+        driveForward();
+        break;
+        
+      // Jazda do tyłu
+      case 'B':
+        driveBackward();
+        break;
+        
+      // Zatrzymanie (Często wysyłane jako 'S' po puszczeniu przycisku gazu)  
+      case 'S':
+        stopMotors();
+        break;
+        
+      // Skręt w lewo
+      case 'L':
+        // currentAngle -= angleStep;
+        
+        // // Zabezpieczenie przed przekroczeniem limitu MAX_TURN_ANGLE
+        // if (currentAngle < (90 - MAX_TURN_ANGLE + SERVO_OFFSET)) {
+        //   currentAngle = (90 - MAX_TURN_ANGLE) + SERVO_OFFSET;
+        // }
+        servo.write(85 + SERVO_OFFSET);
+        // delay(ROTATION_TIME);
+        // servo.write(90);
+        Serial.println(currentAngle);
+        break;
+        
+      // Skręt w prawo
+      case 'R':
+        // currentAngle += angleStep;
+        
+        // // Zabezpieczenie przed przekroczeniem limitu MAX_TURN_ANGLE
+        // if (currentAngle > (90 + MAX_TURN_ANGLE + SERVO_OFFSET)) {
+        //   currentAngle = (90 + MAX_TURN_ANGLE) + SERVO_OFFSET;
+        // }
+        servo.write(95 + SERVO_OFFSET);
+        // delay(ROTATION_TIME);
+        // servo.write(90);
+        Serial.println(currentAngle);
+        break;
+
+      // Wycentrowanie kierownicy
+      case 'C':
+        currentAngle = 90;
+        servo.write(currentAngle);
+        break;
+
+      default:
+        break;
+    }
+  }
+}
+
+// ==========================================
+// FUNKCJE STERUJĄCE NAPĘDEM 
+// (Na bazie pinu 7 i 8 z Twojego kodu)
+// ==========================================
+
+void driveForward() {
+  Serial.println("--> MOTOR: PRZOD");
+  // Ustawienie kierunku do przodu (zależnie od fizycznego podłączenia, u mnie: 7 LOW, 8 HIGH)
+  digitalWrite(ROTATE_COUNTERCLOCKWISE, LOW);
+  digitalWrite(ROTATE_CLOCKWISE, HIGH); 
+  // Podanie predkosci (0-255)
+  analogWrite(SPEED_CONTROL, speed);
+}
+
+void driveBackward() {
+  Serial.println("<-- MOTOR: TYL");
+  // Zmiana polaryzacji na przeciwną (7 HIGH, 8 LOW)
   digitalWrite(ROTATE_COUNTERCLOCKWISE, HIGH);
   digitalWrite(ROTATE_CLOCKWISE, LOW); 
-  
-  // info display
-  dis.begin(112);
-  pinMode(INFO_CHANGE_CONTROL, INPUT);
-  
-  Serial.begin(9600); 
+  analogWrite(SPEED_CONTROL, speed);
 }
 
-
-int analog_to_degrees(int analog_input){
-	return map(analog_input, 0, 1023, 0, 180) + SERVO_OFFSET;
-}
-
-
-void set_rotation_direction(){
-  if(clockwise){
-  	digitalWrite(ROTATE_COUNTERCLOCKWISE, LOW);
-  	digitalWrite(ROTATE_CLOCKWISE, HIGH); 
-  }
-  else{
-   	digitalWrite(ROTATE_CLOCKWISE, LOW);
-  	digitalWrite(ROTATE_COUNTERCLOCKWISE, HIGH);  
-  }
-}
-
-
-int filter_value(int new_value, int old_value){
-	return (new_value * FILTER_PERCENT) + (old_value * (1 - FILTER_PERCENT));
-}
-
-
-void loop()
-{
-  // servo control
-  servo_state = filter_value(analogRead(SERVO_CONTROL_INPUT), servo_state);
-  //Serial.println(servo_state);
-  int servo_angle = analog_to_degrees(servo_state) * SERVO_RANGE + 90 * (1 - SERVO_RANGE);
-  //Serial.println(servo_angle);
-  servo.write(servo_angle);
-  //analogWrite(SERVO_CONTROL, servo_state / 4);
-  
-  // motor control
-  
-  // motor rotation direction control
-  int button_state = digitalRead(ROTATION_CHANGE_CONTROL);
-  //Serial.println(button_state);
-  if(button_state == HIGH){
-    if(!button_pressed){
-    	button_pressed = true;
-      	clockwise = !clockwise;
-      	set_rotation_direction();
-      	Serial.println("changed");
-    }
-      
-  }
-  else{
-  	button_pressed = false;
-  }
-  
-  // motor speed control
-  speed = filter_value(analogRead(SPEED_CONTROL_INPUT), speed);
-  analogWrite(SPEED_CONTROL, speed / 4);
-  
-  // print info on display logic
-  
-  // handle mode switching 
-  int mode_change_button_state = digitalRead(INFO_CHANGE_CONTROL);
-  if(mode_change_button_state == HIGH){
-    if(!mode_change_button_pressed){
-    	mode_change_button_pressed = true;
-      	showingSpeed = ! showingSpeed;
-      	Serial.println("changed mode");
-    }
-  }
-  else{
-  	mode_change_button_pressed = false;
-  }
-  
-  // print info on display 
-  if (showingSpeed) {
-	dis.println(int(speed / 1024.0 * 100 * (1 - 2 * clockwise)));
-  } 
-  else {
-  	dis.println(int(servo_state / 1024.0 * 100));
-  }
-  dis.writeDisplay();
-  
-  delay(100);
-
+void stopMotors() {
+  Serial.println("-X- MOTOR: STOP");
+  // Wyłączenie obu kierunków (hamulec) lub wyłączenie pinu PWM
+  digitalWrite(ROTATE_COUNTERCLOCKWISE, LOW);
+  digitalWrite(ROTATE_CLOCKWISE, LOW); 
+  // analogWrite(SPEED_CONTROL, 0); // Opcjonalnie dodatkowe zgaszenie PWM
 }

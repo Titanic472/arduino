@@ -1,49 +1,50 @@
 #include <SoftwareSerial.h>
-#include <Servo.h>
 
 // --- KONFIGURACJA BLUETOOTH ---
-// Ustawienie pinow: RX na D2 (podlacz do TX modulu), TX na D3 (podlacz do RX modulu)
-SoftwareSerial btSerial(2, 3); 
+SoftwareSerial btSerial(2, 3); // RX: D2, TX: D3
 
-// --- KONFIGURACJA SERWO (KIEROWNICA) ---
-const int SERVO_CONTROL = 9;
-Servo servo;
+// --- KONFIGURACJA SILNIKÓW ---
+// UWAGA: Potrzebujesz teraz podpiąć obie strony sterownika L298N (Iduino)!
+// Lewy silnik (np. IN1, IN2, ENA) i prawy silnik (np. IN3, IN4, ENB).
 
-const int ROTATION_TIME = 150;
-const int SERVO_OFFSET = 0;
-int currentAngle = 90;            // Obecny kąt (90 = startowo prosto)
-const int angleStep = 10;         // O ile stopni obraca się po jednym wciśnięciu 'L'/'R'
-const int MAX_TURN_ANGLE = 45;    // Maksymalny wychył od centrum (90 +/- 45 -> zakres 45 do 135 stopni)
+// LEWY SILNIK (Napęd A)
+const int ENA_LEFT = 5;       // Predkosc
+const int IN1_LEFT = 7;       // Kierunek
+const int IN2_LEFT = 8;       // Kierunek
 
-// --- KONFIGURACJA SILNIKA (NAPĘD) ---
-const int SPEED_CONTROL = 6;                // PWM - predkosc silnika (ENA)
-const int ROTATE_COUNTERCLOCKWISE = 7;      // Kierunek A (IN1)
-const int ROTATE_CLOCKWISE = 8;             // Kierunek B (IN2)
+// PRAWY SILNIK (Napęd B)
+const int ENB_RIGHT = 6;      // Predkosc
+const int IN3_RIGHT = 9;      // Kierunek
+const int IN4_RIGHT = 10;     // Kierunek
 
-// Zmienne predkosci i stanu silnika
-int speed = 255;  // Prędkość do jazdy (0 - 255). Narazie na max dla testow.
+// --- PARAMETRY JAZDY ---
+int speed = 255;                      // Predkosc główna (0 - 255)
+const int TURN_TIME = 200;            // Czas trwania skrętu (w milisekundach) po otrzymaniu L/R
+
+// Zmienna trzymajca aktywny kierunek calej maszyny ('F', 'B' lub 'S')
+char currentDirection = 'S'; 
 
 void setup() {
   Serial.begin(9600);
   btSerial.begin(9600);
   
-  // Konfiguracja osi kierownicy (Serwo)
-  servo.attach(SERVO_CONTROL);
-  servo.write(currentAngle); 
+  // Konfiguracja pinow - LEWA STRONA
+  pinMode(ENA_LEFT, OUTPUT); 
+  pinMode(IN1_LEFT, OUTPUT); 
+  pinMode(IN2_LEFT, OUTPUT);
   
-  // Konfiguracja pinow od silnika glownego
-  pinMode(SPEED_CONTROL, OUTPUT); 
-  pinMode(ROTATE_COUNTERCLOCKWISE, OUTPUT); 
-  pinMode(ROTATE_CLOCKWISE, OUTPUT);
-  
-  // Na start silniki stoja w miejscu
+  // Konfiguracja pinow - PRAWA STRONA
+  pinMode(ENB_RIGHT, OUTPUT); 
+  pinMode(IN3_RIGHT, OUTPUT); 
+  pinMode(IN4_RIGHT, OUTPUT);
+
+  // Na starcie silniki wyłączone
   stopMotors(); 
   
-  Serial.println("System gotowy. Oczekuje komend Bluetooth...");
+  Serial.println("Tryb Czolgu aktywowany. Oczekuje komend Bluetooth...");
 }
 
 void loop() {
-  // Oczekujemy na komendy z aplikacji Android
   if (btSerial.available()) {
     char data = btSerial.read();
     Serial.print("Odebrano: ");
@@ -51,53 +52,29 @@ void loop() {
     
     switch (data) {
       
-      // Jazda do przodu
+      // KOMENDY GŁÓWNE
       case 'F':
+        currentDirection = 'F';
         driveForward();
         break;
         
-      // Jazda do tyłu
       case 'B':
+        currentDirection = 'B';
         driveBackward();
         break;
         
-      // Zatrzymanie (Często wysyłane jako 'S' po puszczeniu przycisku gazu)  
-      case 'S':
+      case 'S':// Uznajmy C za powrot do stopu, bo serwo zniknęło
+        currentDirection = 'S';
         stopMotors();
         break;
         
-      // Skręt w lewo
+      // MANEWRY SKRĘCANIA
       case 'L':
-        // currentAngle -= angleStep;
-        
-        // // Zabezpieczenie przed przekroczeniem limitu MAX_TURN_ANGLE
-        // if (currentAngle < (90 - MAX_TURN_ANGLE + SERVO_OFFSET)) {
-        //   currentAngle = (90 - MAX_TURN_ANGLE) + SERVO_OFFSET;
-        // }
-        servo.write(85 + SERVO_OFFSET);
-        // delay(ROTATION_TIME);
-        // servo.write(90);
-        Serial.println(currentAngle);
+        turnLeft();
         break;
         
-      // Skręt w prawo
       case 'R':
-        // currentAngle += angleStep;
-        
-        // // Zabezpieczenie przed przekroczeniem limitu MAX_TURN_ANGLE
-        // if (currentAngle > (90 + MAX_TURN_ANGLE + SERVO_OFFSET)) {
-        //   currentAngle = (90 + MAX_TURN_ANGLE) + SERVO_OFFSET;
-        // }
-        servo.write(95 + SERVO_OFFSET);
-        // delay(ROTATION_TIME);
-        // servo.write(90);
-        Serial.println(currentAngle);
-        break;
-
-      // Wycentrowanie kierownicy
-      case 'C':
-        currentAngle = 90;
-        servo.write(currentAngle);
+        turnRight();
         break;
 
       default:
@@ -107,31 +84,96 @@ void loop() {
 }
 
 // ==========================================
-// FUNKCJE STERUJĄCE NAPĘDEM 
-// (Na bazie pinu 7 i 8 z Twojego kodu)
+// FUNKCJE STERUJĄCE
 // ==========================================
 
 void driveForward() {
-  Serial.println("--> MOTOR: PRZOD");
-  // Ustawienie kierunku do przodu (zależnie od fizycznego podłączenia, u mnie: 7 LOW, 8 HIGH)
-  digitalWrite(ROTATE_COUNTERCLOCKWISE, LOW);
-  digitalWrite(ROTATE_CLOCKWISE, HIGH); 
-  // Podanie predkosci (0-255)
-  analogWrite(SPEED_CONTROL, speed);
+  // Lewa strona do przodu
+  digitalWrite(IN1_LEFT, LOW);
+  digitalWrite(IN2_LEFT, HIGH); 
+  analogWrite(ENA_LEFT, speed);
+  
+  // Prawa strona do przodu
+  digitalWrite(IN3_RIGHT, LOW);
+  digitalWrite(IN4_RIGHT, HIGH); 
+  analogWrite(ENB_RIGHT, speed);
 }
 
 void driveBackward() {
-  Serial.println("<-- MOTOR: TYL");
-  // Zmiana polaryzacji na przeciwną (7 HIGH, 8 LOW)
-  digitalWrite(ROTATE_COUNTERCLOCKWISE, HIGH);
-  digitalWrite(ROTATE_CLOCKWISE, LOW); 
-  analogWrite(SPEED_CONTROL, speed);
+  // Lewa strona do tyłu
+  digitalWrite(IN1_LEFT, HIGH);
+  digitalWrite(IN2_LEFT, LOW); 
+  analogWrite(ENA_LEFT, speed);
+  
+  // Prawa strona do tyłu
+  digitalWrite(IN3_RIGHT, HIGH);
+  digitalWrite(IN4_RIGHT, LOW); 
+  analogWrite(ENB_RIGHT, speed);
 }
 
 void stopMotors() {
-  Serial.println("-X- MOTOR: STOP");
-  // Wyłączenie obu kierunków (hamulec) lub wyłączenie pinu PWM
-  digitalWrite(ROTATE_COUNTERCLOCKWISE, LOW);
-  digitalWrite(ROTATE_CLOCKWISE, LOW); 
-  // analogWrite(SPEED_CONTROL, 0); // Opcjonalnie dodatkowe zgaszenie PWM
+  // Wyłącz oba
+  digitalWrite(IN1_LEFT, LOW);
+  digitalWrite(IN2_LEFT, LOW); 
+  analogWrite(ENA_LEFT, 0);
+
+  digitalWrite(IN3_RIGHT, LOW);
+  digitalWrite(IN4_RIGHT, LOW); 
+  analogWrite(ENB_RIGHT, 0);
+}
+
+// --- LOGIKA SKRĘTU CHWILOWEGO ---
+// Kręcenie gąsienic/kół w przeciwnych kierunkach na ustalony TURN_TIME
+
+void turnLeft() {
+  Serial.println("Skret W LEWO");
+  
+  // Lewe wstecz
+  digitalWrite(IN1_LEFT, HIGH);
+  digitalWrite(IN2_LEFT, LOW); 
+  analogWrite(ENA_LEFT, speed);
+  
+  // Prawe naprzod
+  digitalWrite(IN3_RIGHT, LOW);
+  digitalWrite(IN4_RIGHT, HIGH); 
+  analogWrite(ENB_RIGHT, speed);
+  
+  // Trzymaj stan przez chwile
+  delay(TURN_TIME);
+  
+  // Przywroc pierwotny ruch (przód, tył lub stoj w miejscu)
+  restoreState();
+}
+
+void turnRight() {
+  Serial.println("Skret W PRAWO");
+  
+  // Lewe naprzod
+  digitalWrite(IN1_LEFT, LOW);
+  digitalWrite(IN2_LEFT, HIGH); 
+  analogWrite(ENA_LEFT, speed);
+  
+  // Prawe wstecz
+  digitalWrite(IN3_RIGHT, HIGH);
+  digitalWrite(IN4_RIGHT, LOW); 
+  analogWrite(ENB_RIGHT, speed);
+
+  // Trzymaj stan przez chwile
+  delay(TURN_TIME);
+  
+  // Przywroc pierwotny ruch (przód, tył lub stoj w miejscu)
+  restoreState();
+}
+
+// Przywraca stan jazdy sprzed wciśnięcia skrętu
+void restoreState() {
+  if (currentDirection == 'F') {
+    driveForward();
+  } 
+  else if (currentDirection == 'B') {
+    driveBackward();
+  } 
+  else {
+    stopMotors();
+  }
 }

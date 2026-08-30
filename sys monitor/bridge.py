@@ -4,6 +4,7 @@
 
 # manual dependency installation is not required
 
+from datetime import datetime
 import subprocess
 import ctypes
 import sys
@@ -30,6 +31,7 @@ def install_and_import(package, version = ''):
         globals()[package] = importlib.import_module(package)
 
 
+# imports without installing dependencies manually
 install_and_import('psutil')
 if is_admin():
     install_and_import('WinTmp', '1.2.0')
@@ -49,6 +51,7 @@ def get_GPU_temp():
         return 0.0
 
 
+print(datetime.now().isoformat(sep=" ", timespec="seconds"))
 print(get_CPU_temp())
 print(get_GPU_temp())
 print(psutil.virtual_memory().percent)

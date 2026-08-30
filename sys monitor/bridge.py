@@ -64,7 +64,7 @@ print(get_GPU_temp())
 print(psutil.virtual_memory().percent)
 
 
-# communication with arduino
+# communication parameters
 COM = ""
 BAUD = 9600
 
@@ -72,13 +72,16 @@ class Comm():
     INIT = 'i'
     RECEIVED = 'r'
 
-def readserial(comport, timeout = 0.1):
-    import time
-    ser = serial.Serial(comport, BAUD, timeout=timeout)         # 1/timeout is the frequency at which the port is read
-    time.sleep(timeout)
-    data = ser.readline().strip().decode()
-    print(data)
-    return data
+
+def search_for_board(device):
+    try:
+        import time
+        with serial.Serial(device, BAUD, timeout=2) as ser:
+            time.sleep(2)
+            responce = ser.readline().strip().decode()
+            return responce == Comm.INIT
+    except (serial.SerialException, OSError):
+        return False
 
 
 ports = serial.tools.list_ports.comports()
@@ -88,20 +91,17 @@ for port in ports:
     if "Arduino" in port.description:
         COM = port.device
 
-print(COM)
-
 # search using init signal
 if COM == "":
     print("trying to find Arduino board")
     for port in ports:
         print(F"listening for init signal at {port.device}: {port.description}")
-        try:
-            responce = readserial(port.device, timeout=2)
-            if responce != Comm.INIT:
-                continue
-        except (serial.SerialException, OSError):
-            continue
-        COM = port.device
-        break
+        if search_for_board(port.device):
+            COM = port.device
+            break
+
+if COM == "":
+    print("ERROR: failed to find arduino board")
+    exit()
 
 print(COM)

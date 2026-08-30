@@ -12,8 +12,8 @@ Adafruit_ILI9341 tft = Adafruit_ILI9341(TFT_CS, TFT_DC);
 
 
 // communication parameters
-#define INIT 1
-#define RECEIVED 2 
+#define INIT 'i'
+#define RECEIVED 'r' 
 
 
 void drawTextAtCenter(const char* text, int yOffset = 0){
@@ -38,7 +38,11 @@ void setup() {
   
 
   // TODO init
-
+  Serial.begin(9600);
+  while(Serial.available() == 0){
+    Serial.println(INIT);
+    delay(500);
+  }
 }
 
 void loop() {

@@ -14,14 +14,16 @@ Adafruit_ILI9341 tft = Adafruit_ILI9341(TFT_CS, TFT_DC);
 #define BG_COLOR ILI9341_BLACK
 
 
-
 // communication parameters
 #define INIT 'i'
 #define PING 'p'
-#define INIT 'i'
+#define SET_TIME 't'
+#define REQUEST_DATA 'r'
+#define SUCCESS 's'
 #define ERR 'e'
 
 
+// INTERFACE
 void drawBackground() {
   tft.fillRect(0, 0, tft.width(), tft.height(), BG_COLOR);
   tft.drawRect(0, 0, tft.width(), tft.height(), ILI9341_MAGENTA);
@@ -38,6 +40,18 @@ void drawTextAtCenter(const char* text, bool fillBG = false, int yOffset = 0) {
 }
 
 
+void drawInterface(){
+  drawBackground();
+}
+
+// TOOLS
+void clearSerial(){
+  while(Serial.available() > 0){
+    Serial.read();
+  }
+}
+
+
 void setup() {
   MFS.begin();
 
@@ -51,6 +65,91 @@ void setup() {
 
   // init
   Serial.begin(9600);
+  Serial.setTimeout(10000);
+}
+
+// TIME
+struct DateTime {
+  uint16_t year;
+  uint8_t month;   // 1-12
+  uint8_t day;     // 1-31
+  uint8_t hour;    // 0-23
+  uint8_t minute;  // 0-59
+  uint8_t second;  // 0-59
+};
+
+DateTime currentDT;
+unsigned long millisAtSync = 0;
+
+const uint8_t daysInMonth[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+
+
+bool isLeapYear(uint16_t year) {
+  return (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
+}
+
+
+void syncTime(){
+  clearSerial();
+
+  Serial.println(REQUEST_DATA);
+
+  uint16_t year  = Serial.parseInt();
+  
+  // sync time after first data received
+  millisAtSync = millis();
+
+  uint8_t month  = Serial.parseInt();
+  uint8_t day    = Serial.parseInt();
+  uint8_t hour   = Serial.parseInt();
+  uint8_t minute = Serial.parseInt();
+  uint8_t second = Serial.parseInt();
+
+  currentDT.year = year; 
+  currentDT.month = month; 
+  currentDT.day = day;
+  currentDT.hour = hour; 
+  currentDT.minute = minute; 
+  currentDT.second = second;
+
+  Serial.println(SUCCESS);
+  clearSerial();
+}
+
+
+void updateTime() {
+  unsigned long diff = millis() - millisAtSync;
+  if(diff < 1000)
+    return;
+  
+  // if something slows down the processor time will skip to correct value
+  millisAtSync += diff - diff % 1000;
+  currentDT.second += diff / 1000;
+  
+  if (currentDT.second >= 60) {
+    currentDT.second -= 60;
+    currentDT.minute++;
+    if (currentDT.minute >= 60) {
+      currentDT.minute -= 60;
+      currentDT.hour++;
+      if (currentDT.hour >= 24) {
+        currentDT.hour -= 24;
+        currentDT.day++;
+        
+        uint8_t dim = daysInMonth[currentDT.month - 1];
+        if (currentDT.month == 2 && isLeapYear(currentDT.year)) dim = 29;
+        
+        if (currentDT.day > dim) {
+          currentDT.day = 1;
+          currentDT.month++;
+          if (currentDT.month > 12) {
+            currentDT.month = 1;
+            currentDT.year++;
+          }
+        }
+      }
+    }
+  }
 }
 
 
@@ -64,10 +163,15 @@ void loop() {
         Serial.println(PING);
         MFS.buzzer.beep(10);
         break;
-
+      
       case INIT:
-        drawInterface();
+        // drawInterface();
         initialized = true;
+        Serial.println(SUCCESS);
+        break;
+
+      case SET_TIME:
+        syncTime();
         break;
 
       case '\n':
@@ -89,10 +193,13 @@ void loop() {
     }
   }
 
+  updateTime();
 
-  if(!initialized):
+  if(!initialized)
     return;
-
+  
+  //
+  MFS.display.print(currentDT.minute * 100 + currentDT.second, true);
 
   //redraw interface
 }

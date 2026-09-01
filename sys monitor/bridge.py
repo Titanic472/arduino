@@ -72,6 +72,9 @@ SERIAL_TIMEOUT = 2
 class Comm():
     INIT = 'i'
     PING = 'p'
+    SET_TIME = 't'
+    REQUEST_DATA = 'r'
+    SUCCESS = 's'
     ERR = 'e'
 
 
@@ -108,12 +111,40 @@ def ping():
         return False
 
 
+# sends time in format YYYY:MM:DD:HH:MM:SS:
+def send_time():
+    ser.write(Comm.SET_TIME.encode())
+    responce = ser.readline().strip().decode()
+    if responce != Comm.REQUEST_DATA:
+        print("Time setting command error")
+        return False
+
+    time = datetime.now().isoformat(sep=":", timespec="seconds")
+    time = time.replace('-', ':')
+    time += ':'
+    ser.write(time.encode())
+    responce = ser.readline().strip().decode()
+    if responce != Comm.SUCCESS:
+        print("Time setting data not delivered")
+        return False
+
+
+def init():
+    ser.write(Comm.INIT.encode())
+    responce = ser.readline().strip().decode()
+    if responce != Comm.SUCCESS:
+        print(responce)
+        print("init error")
+        return False
+    return True
+
+
 ports = serial.tools.list_ports.comports()
 
 # direct Ardino device search
-# for port in ports:
-#     if "Arduino" in port.description:
-#         connect_serial_device(port.device)
+for port in ports:
+    if "Arduino" in port.description:
+        connect_serial_device(port.device)
 
 # # search using init signal
 if not serial_connected():
@@ -127,3 +158,6 @@ if not serial_connected():
 if not serial_connected() or not ping():
     print("ERROR: Arduino board connection not estabilished")
     exit()
+
+send_time()
+init()

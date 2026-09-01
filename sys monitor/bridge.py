@@ -58,10 +58,10 @@ def get_GPU_temp():
         return 0.0
 
 
-print(datetime.now().isoformat(sep=" ", timespec="seconds"))
-print(get_CPU_temp())
-print(get_GPU_temp())
-print(psutil.virtual_memory().percent)
+# print(datetime.now().isoformat(sep=" ", timespec="seconds"))
+# print(get_CPU_temp())
+# print(get_GPU_temp())
+# print(psutil.virtual_memory().percent)
 
 
 # communication parameters
@@ -75,6 +75,9 @@ class Comm():
     SET_TIME = 't'
     REQUEST_DATA = 'r'
     SUCCESS = 's'
+    SET_CPU_TEMP = 'C'
+    SET_GPU_TEMP = 'G'
+    SET_RAM_USAGE = 'R'
     ERR = 'e'
 
 
@@ -129,6 +132,20 @@ def send_time():
         return False
 
 
+def send_float(command, data: float):
+    ser.write(command.encode())
+    responce = ser.readline().strip().decode()
+    if responce != Comm.REQUEST_DATA:
+        print(F"command '{command}' not recognised by device: ")
+        return False
+
+    ser.write((str(data) + "\n").encode())
+    responce = ser.readline().strip().decode()
+    if responce != Comm.SUCCESS:
+        print(F"error sending data after: {command}")
+        return False
+
+
 def init():
     ser.write(Comm.INIT.encode())
     responce = ser.readline().strip().decode()
@@ -161,3 +178,10 @@ if not serial_connected() or not ping():
 
 send_time()
 init()
+
+import time
+for i in range(100):
+    send_float(Comm.SET_CPU_TEMP, get_CPU_temp()) # CPU TEMP SYNC
+    # send_float(Comm.SET_GPU_TEMP, get_GPU_temp()) # GPU TEMP SYNC
+    # send_float(Comm.SET_RAM_USAGE, psutil.virtual_memory().percent) # RAM USAGE SYNC
+    time.sleep(1)

@@ -20,6 +20,9 @@ Adafruit_ILI9341 tft = Adafruit_ILI9341(TFT_CS, TFT_DC);
 #define SET_TIME 't'
 #define REQUEST_DATA 'r'
 #define SUCCESS 's'
+#define SET_CPU_TEMP 'C'
+#define SET_GPU_TEMP 'G'
+#define SET_RAM_USAGE 'R'
 #define ERR 'e'
 
 
@@ -152,6 +155,20 @@ void updateTime() {
   }
 }
 
+// other data
+float getFloatDataFromSerial(){
+  clearSerial();
+
+  Serial.println(REQUEST_DATA);
+
+  float data = Serial.parseFloat();
+
+  Serial.println(SUCCESS);
+  clearSerial();
+  MFS.display.print(data);
+  return data;
+}
+
 
 bool initialized = false;
 
@@ -172,6 +189,21 @@ void loop() {
 
       case SET_TIME:
         syncTime();
+        break;
+
+      case SET_CPU_TEMP:
+        // TODO: display on screen, can be integer
+        MFS.display.print(getFloatDataFromSerial(), 1);
+        break;
+
+      case SET_GPU_TEMP:
+        // TODO: display on screen, can be integer
+        MFS.display.print(getFloatDataFromSerial(), 1);
+        break;
+
+      case SET_RAM_USAGE:
+        // TODO: display on screen
+        MFS.display.print(getFloatDataFromSerial(), 1);
         break;
 
       case '\n':
@@ -199,7 +231,7 @@ void loop() {
     return;
   
   //
-  MFS.display.print(currentDT.minute * 100 + currentDT.second, true);
+  // MFS.display.print(currentDT.minute * 100 + currentDT.second, true);
 
   //redraw interface
 }

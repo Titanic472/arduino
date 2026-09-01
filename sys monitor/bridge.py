@@ -65,43 +65,65 @@ print(psutil.virtual_memory().percent)
 
 
 # communication parameters
-COM = ""
 BAUD = 9600
+CONNECTION_TIMEOUT = 3
+SERIAL_TIMEOUT = 2
 
 class Comm():
     INIT = 'i'
-    RECEIVED = 'r'
+    PING = 'p'
+    ERR = 'e'
 
 
-def search_for_board(device):
+def connect_serial_device(port):
+    import time
+    global ser
+
     try:
-        import time
-        with serial.Serial(device, BAUD, timeout=2) as ser:
-            time.sleep(2)
-            responce = ser.readline().strip().decode()
-            return responce == Comm.INIT
+        ser = serial.Serial(port, BAUD, timeout=SERIAL_TIMEOUT)
+        # wait for connection init
+        time.sleep(CONNECTION_TIMEOUT)
     except (serial.SerialException, OSError):
+        print(F"Error connecting to {port}")
+
+
+def serial_connected():
+    return 'ser' in globals()
+
+
+def ping():
+    try:
+        start = datetime.now()
+        ser.write(Comm.PING.encode())
+        responce = ser.readline().strip().decode()
+        end = datetime.now()
+        if responce == Comm.PING:
+            difference = end - start
+            print("ping: " + str(difference.total_seconds()) + "ms")
+            return True
+        print("ping: timeout")
+        return False
+    except (serial.SerialException, OSError):
+        print("ping: error")
         return False
 
 
 ports = serial.tools.list_ports.comports()
 
 # direct Ardino device search
-for port in ports:
-    if "Arduino" in port.description:
-        COM = port.device
+# for port in ports:
+#     if "Arduino" in port.description:
+#         connect_serial_device(port.device)
 
-# search using init signal
-if COM == "":
+# # search using init signal
+if not serial_connected():
     print("trying to find Arduino board")
     for port in ports:
-        print(F"listening for init signal at {port.device}: {port.description}")
-        if search_for_board(port.device):
-            COM = port.device
+        print(F"ping {port.device}: {port.description}")
+        connect_serial_device(port.device)
+        if ping():
             break
 
-if COM == "":
-    print("ERROR: failed to find arduino board")
+if not serial_connected() or not ping():
+    print("ERROR: Arduino board connection not estabilished")
     exit()
-
-print(COM)

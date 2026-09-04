@@ -1,7 +1,7 @@
 #include "SPI.h"
 #include "Adafruit_GFX.h"
 #include "Adafruit_ILI9341.h"
-#include <DIYables_MultiFuncShield.h>
+// #include <DIYables_MultiFuncShield.h>
 
 // display basic parameters
 #define TFT_DC 9
@@ -12,6 +12,16 @@ Adafruit_ILI9341 tft = Adafruit_ILI9341(TFT_CS, TFT_DC);
 #define INIT_MESSAGE_FONT_SIZE 2
 #define FONT_SIZE 4
 #define BG_COLOR ILI9341_BLACK
+#define FONT_COLOR ILI9341_WHITE
+#define BORDER_X_THICKNESS 2
+#define BORDER_Y_THICKNESS 4
+#define BORDER_COLOR ILI9341_MAGENTA
+
+#define DATE_TEXT_POS 28, 8
+#define TIME_TEXT_POS 28, 40
+#define CPU_TEMP_TEXT_POS 28, 72
+#define GPU_TEMP_TEXT_POS 28, 104
+#define RAM_USAGE_TEXT_POS 28, 136
 
 
 // communication parameters
@@ -29,7 +39,12 @@ Adafruit_ILI9341 tft = Adafruit_ILI9341(TFT_CS, TFT_DC);
 // INTERFACE
 void drawBackground() {
   tft.fillRect(0, 0, tft.width(), tft.height(), BG_COLOR);
-  tft.drawRect(0, 0, tft.width(), tft.height(), ILI9341_MAGENTA);
+  int x = 0, y = 0;
+  while(x < BORDER_X_THICKNESS || y < BORDER_Y_THICKNESS){
+    tft.drawRect(x, y, tft.width() - x*2, tft.height() - y*2, BORDER_COLOR);
+    if(x < BORDER_X_THICKNESS) x++;
+    if(y < BORDER_Y_THICKNESS) y++;
+  }
 }
 
 
@@ -43,8 +58,15 @@ void drawTextAtCenter(const char* text, bool fillBG = false, int yOffset = 0) {
 }
 
 
-void drawInterface(){
-  drawBackground();
+void drawText(const char* text, int x, int y, bool fillBG = true){
+  int16_t x1, y1;
+  uint16_t textWidth, textHeight;
+  tft.getTextBounds(text, 0, 0, &x1, &y1, &textWidth, &textHeight);
+
+  tft.fillRect(x, y, textWidth, textWidth, BG_COLOR);
+
+  tft.setCursor(x, y);
+  tft.println(text);
 }
 
 // TOOLS
@@ -56,19 +78,23 @@ void clearSerial(){
 
 
 void setup() {
-  MFS.begin();
+  // MFS.begin(); //used for debug irl
 
   tft.begin();
   tft.setRotation(3);
   tft.setTextSize(INIT_MESSAGE_FONT_SIZE);
+  tft.setTextColor(FONT_COLOR, BG_COLOR);
 
   // init wait text
   drawBackground();
   drawTextAtCenter("Waiting for initialization");
 
-  // init
+  tft.setTextSize(FONT_SIZE);
+
   Serial.begin(9600);
+  // for debug purpose
   Serial.setTimeout(10000);
+  Serial.println("a");// wokwi trigger to show serial
 }
 
 // TIME
@@ -155,34 +181,99 @@ void updateTime() {
   }
 }
 
+
+void drawDate(){
+  //TODO draw icon at init
+  char buffer[11];
+  snprintf(buffer, sizeof(buffer), "%02u.%02u.%04u", 
+    (unsigned int)currentDT.day, 
+    (unsigned int)currentDT.month, 
+    (unsigned int)currentDT.year);
+
+  drawText(buffer, DATE_TEXT_POS);
+}
+
+
+void drawTime(){
+  //TODO draw icon at init
+  char buffer[9];
+  snprintf(buffer, sizeof(buffer), "%02u:%02u:%02u", 
+    (unsigned int)currentDT.hour, 
+    (unsigned int)currentDT.minute, 
+    (unsigned int)currentDT.second);
+
+  drawText(buffer, TIME_TEXT_POS);
+}
+
+
+void drawFloat(float number, int x, int y){
+  //TODO draw icon at init, fix overlapping
+  char buffer[6];
+  snprintf(buffer, sizeof(buffer), "%.1f", number);
+
+  drawText(buffer, x, y);
+}
+
+
+void drawInt(int number, int x, int y){
+  //TODO draw icon at init, fix overlapping
+  char buffer[4];
+  snprintf(buffer, sizeof(buffer), "%d", number);
+
+  drawText(buffer, x, y);
+}
+
+
+
+void drawInterface(){
+  drawBackground();
+  drawDate();
+  drawTime();
+}
+
+
 // other data
 float getFloatDataFromSerial(){
   clearSerial();
 
   Serial.println(REQUEST_DATA);
 
-  float data = Serial.parseFloat();
+  float receivedData = Serial.parseFloat();
 
   Serial.println(SUCCESS);
   clearSerial();
-  MFS.display.print(data);
-  return data;
+  // MFS.display.print(data);
+  return receivedData;
+}
+
+
+int getIntDataFromSerial(){
+  clearSerial();
+
+  Serial.println(REQUEST_DATA);
+
+  int receivedData = Serial.parseInt();
+
+  Serial.println(SUCCESS);
+  clearSerial();
+  // MFS.display.print(data);
+  return receivedData;
 }
 
 
 bool initialized = false;
 
 void loop() {
-  MFS.loop();
+  // MFS.loop();
   if (Serial.available() > 0) {
     switch (Serial.read()) {
       case PING:
         Serial.println(PING);
-        MFS.buzzer.beep(10);
+        // MFS.buzzer.beep(10);
         break;
       
       case INIT:
-        // drawInterface();
+        drawInterface();
         initialized = true;
         Serial.println(SUCCESS);
         break;
@@ -192,18 +283,21 @@ void loop() {
         break;
 
       case SET_CPU_TEMP:
-        // TODO: display on screen, can be integer
-        MFS.display.print(getFloatDataFromSerial(), 1);
+        // TODO: display on screen as integer
+        drawInt(getIntDataFromSerial(), CPU_TEMP_TEXT_POS);
+        // MFS.display.print(getFloatDataFromSerial(), 1);
         break;
 
       case SET_GPU_TEMP:
-        // TODO: display on screen, can be integer
-        MFS.display.print(getFloatDataFromSerial(), 1);
+        // TODO: display on screen as integer
+        drawInt(getIntDataFromSerial(), GPU_TEMP_TEXT_POS);
+        // MFS.display.print(getFloatDataFromSerial(), 1);
         break;
 
       case SET_RAM_USAGE:
         // TODO: display on screen
-        MFS.display.print(getFloatDataFromSerial(), 1);
+        drawFloat(getFloatDataFromSerial(), GPU_TEMP_TEXT_POS);
+        // MFS.display.print(getFloatDataFromSerial(), 1);
         break;
 
       case '\n':
@@ -212,15 +306,15 @@ void loop() {
 
       default:
         Serial.println(ERR);
-        MFS.buzzer.beep(10);
-        delay(10);
-        MFS.buzzer.stop();
-        delay(150);
-        MFS.buzzer.beep(10);
-        delay(10);
-        MFS.buzzer.stop();
-        delay(150);
-        MFS.buzzer.beep(10);
+        // MFS.buzzer.beep(10);
+        // delay(10);
+        // MFS.buzzer.stop();
+        // delay(150);
+        // MFS.buzzer.beep(10);
+        // delay(10);
+        // MFS.buzzer.stop();
+        // delay(150);
+        // MFS.buzzer.beep(10);
 
     }
   }
@@ -230,6 +324,8 @@ void loop() {
   if(!initialized)
     return;
   
+  drawTime();
+  drawDate();
   //
   // MFS.display.print(currentDT.minute * 100 + currentDT.second, true);
 

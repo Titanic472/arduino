@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "author": "Anonymous maker",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "wokwi-breadboard-half", "id": "bb1", "top": -22.2, "left": 329.2, "attrs": {} },
+    { "type": "wokwi-arduino-uno", "id": "uno", "top": 192.6, "left": 335.4, "attrs": {} },
+    {
+      "type": "wokwi-ili9341",
+      "id": "lcd1",
+      "top": -218.5,
+      "left": 24.4,
+      "rotate": 270,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn1",
+      "top": -224.2,
+      "left": -57.6,
+      "attrs": { "color": "green", "xray": "1" }
+    },
+    {
+      "type": "wokwi-buzzer",
+      "id": "bz1",
+      "top": -324,
+      "left": 366.6,
+      "attrs": { "volume": "0.1" }
+    }
+  ],
+  "connections": [
+    [ "uno:5V", "bb1:bp.25", "red", [ "v67.1", "h186.2", "v-287.1" ] ],
+    [ "uno:GND.2", "bb1:bn.25", "black", [ "v57.5", "h167.1", "v-267.5" ] ],
+    [ "lcd1:VCC", "bb1:bp.1", "red", [ "h48", "v192" ] ],
+    [ "lcd1:GND", "bb1:bn.1", "black", [ "h38.4", "v211.2" ] ],
+    [ "uno:13", "bb1:12b.j", "green", [ "v0" ] ],
+    [ "lcd1:CS", "bb1:15b.f", "green", [ "h0" ] ],
+    [ "bb1:15b.j", "uno:10", "green", [ "v0" ] ],
+    [ "lcd1:D/C", "bb1:16b.f", "green", [ "h0" ] ],
+    [ "bb1:16b.j", "uno:9", "green", [ "v0" ] ],
+    [ "lcd1:MOSI", "bb1:14b.f", "green", [ "h0" ] ],
+    [ "bb1:14b.j", "uno:11", "green", [ "v0" ] ],
+    [ "lcd1:SCK", "bb1:12b.f", "green", [ "h0" ] ]
+  ],
+  "dependencies": {}
+}

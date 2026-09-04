@@ -132,14 +132,14 @@ def send_time():
         return False
 
 
-def send_float(command, data: float):
+def send_number(command, number):
     ser.write(command.encode())
     responce = ser.readline().strip().decode()
     if responce != Comm.REQUEST_DATA:
         print(F"command '{command}' not recognised by device: ")
         return False
 
-    ser.write((str(data) + "\n").encode())
+    ser.write((str(number) + "\n").encode())
     responce = ser.readline().strip().decode()
     if responce != Comm.SUCCESS:
         print(F"error sending data after: {command}")
@@ -180,8 +180,8 @@ send_time()
 init()
 
 import time
-for i in range(100):
-    send_float(Comm.SET_CPU_TEMP, get_CPU_temp()) # CPU TEMP SYNC
-    # send_float(Comm.SET_GPU_TEMP, get_GPU_temp()) # GPU TEMP SYNC
-    # send_float(Comm.SET_RAM_USAGE, psutil.virtual_memory().percent) # RAM USAGE SYNC
-    time.sleep(1)
+while(1):
+    send_number(Comm.SET_CPU_TEMP, int(get_CPU_temp())) # CPU TEMP SYNC
+    # send_number(Comm.SET_GPU_TEMP, int(get_GPU_temp())) # GPU TEMP SYNC
+    # send_number(Comm.SET_RAM_USAGE, psutil.virtual_memory().percent) # RAM USAGE SYNC
+    time.sleep(0.2)

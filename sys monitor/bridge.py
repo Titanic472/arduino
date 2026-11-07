@@ -10,6 +10,11 @@ import subprocess
 import ctypes
 import sys
 
+# communication parameters
+BAUD = 38400
+CONNECTION_TIMEOUT = 3
+SERIAL_TIMEOUT = 2
+
 # windows only
 def is_admin() -> bool:
     try:
@@ -62,12 +67,6 @@ def get_GPU_temp():
 # print(get_CPU_temp())
 # print(get_GPU_temp())
 # print(psutil.virtual_memory().percent)
-
-
-# communication parameters
-BAUD = 9600
-CONNECTION_TIMEOUT = 3
-SERIAL_TIMEOUT = 2
 
 class Comm():
     INIT = 'i'
@@ -182,6 +181,8 @@ init()
 import time
 while(1):
     send_number(Comm.SET_CPU_TEMP, int(get_CPU_temp())) # CPU TEMP SYNC
-    # send_number(Comm.SET_GPU_TEMP, int(get_GPU_temp())) # GPU TEMP SYNC
-    # send_number(Comm.SET_RAM_USAGE, psutil.virtual_memory().percent) # RAM USAGE SYNC
-    time.sleep(0.2)
+    time.sleep(0.33)
+    send_number(Comm.SET_GPU_TEMP, int(get_GPU_temp())) # GPU TEMP SYNC
+    time.sleep(0.33)
+    send_number(Comm.SET_RAM_USAGE, psutil.virtual_memory().percent) # RAM USAGE SYNC
+    time.sleep(0.33)

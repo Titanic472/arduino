@@ -1,0 +1,2 @@
+python bridge.py
+pause

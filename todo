@@ -1,0 +1,16 @@
+C, % display
+maybe static buffers for temps and ram
+
+integrate humidity sensor
+
+add buzzer
+add break reminder
+integrate this all
+add button to disable buzzer alarm and to switch modes
+
+modes:
+    default with time, sys monitor and temp
+    default with break reminder instead of temp
+    full focus mode - only time
+    full focus with reminders - with break reminder
+

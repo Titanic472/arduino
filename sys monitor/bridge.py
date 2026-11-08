@@ -78,6 +78,18 @@ class Comm():
     SET_GPU_TEMP = 'G'
     SET_RAM_USAGE = 'R'
     ERR = 'e'
+    ERR_ALREADY_INITIALIZED = "e1"
+
+
+# returns state as string description
+def describe_state(state):
+    match state:
+        case Comm.ERR:
+            return "Unspecified ERROR"
+        case Comm.ERR_ALREADY_INITIALIZED:
+            return "Error: Already Initialized"
+        case _:
+            return state
 
 
 def connect_serial_device(port):
@@ -149,8 +161,7 @@ def init():
     ser.write(Comm.INIT.encode())
     responce = ser.readline().strip().decode()
     if responce != Comm.SUCCESS:
-        print(responce)
-        print("init error")
+        print("init error: " + decode_state(responce))
         return False
     return True
 
